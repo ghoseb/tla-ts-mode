@@ -59,6 +59,20 @@ install the [grammar](#installing-the-tree-sitter-grammar) once.
   :hook (tla-ts-mode . tla-tools-mode))
 ```
 
+### `package-vc-install`
+
+Run:
+
+```elisp
+M-x package-vc-install RET https://github.com/ghoseb/tla-ts-mode RET
+```
+
+Then configure in your init file:
+
+```elisp
+(add-hook 'tla-ts-mode-hook #'tla-tools-mode)
+```
+
 ### `straight.el`
 
 ```elisp
@@ -73,6 +87,23 @@ install the [grammar](#installing-the-tree-sitter-grammar) once.
 ```elisp
 (use-package tla-ts-mode
   :ensure (:host github :repo "ghoseb/tla-ts-mode")
+  :mode "\\.tla\\'"
+  :hook (tla-ts-mode . tla-tools-mode))
+```
+
+### Doom Emacs
+
+In `packages.el`:
+
+```elisp
+(package! tla-ts-mode
+  :recipe (:host github :repo "ghoseb/tla-ts-mode"))
+```
+
+In `config.el`:
+
+```elisp
+(use-package! tla-ts-mode
   :mode "\\.tla\\'"
   :hook (tla-ts-mode . tla-tools-mode))
 ```
