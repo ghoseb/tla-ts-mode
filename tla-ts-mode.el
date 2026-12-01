@@ -1077,6 +1077,66 @@ the text properties `tla-ts-mode-kind' and, if imported, `tla-ts-mode-module'."
         (add word 'keyword)))
     (nreverse candidates)))
 
+(defun tla-ts-mode--module-name-context (node beg)
+  "Return non-nil if the identifier at BEG names a module to import.
+That is in EXTENDS, and right after INSTANCE.  NODE is the node at BEG.
+The result is the EXTENDS node if there is one, else t."
+  (or (and (equal (treesit-node-type node) "identifier_ref")
+           (let ((parent (treesit-node-parent node)))
+             (pcase (treesit-node-type parent)
+               ("extends" parent)
+               ("instance" (treesit-node-eq node (treesit-node-child parent 0 t))))))
+      ;; Nothing typed yet: the tree has an ERROR or a MISSING name there.
+      (save-excursion
+        (goto-char beg)
+        (skip-chars-backward " \t\n")
+        (let ((comma (eq (char-before) ?,)))
+          (when comma
+            (backward-char)
+            (skip-chars-backward " \t\n"))
+          (when-let* (((> (point) (point-min)))
+                      (leaf (treesit-node-at (1- (point)) 'tlaplus)))
+            (pcase (list comma (treesit-node-type leaf)
+                         (treesit-node-type (treesit-node-parent leaf)))
+              (`(t "identifier_ref" "extends") (treesit-node-parent leaf))
+              (`(nil "EXTENDS" "extends") (treesit-node-parent leaf))
+              (`(nil ,(or "EXTENDS" "INSTANCE") ,_) t)))))))
+
+(defun tla-ts-mode--module-candidates (extends beg)
+  "Return the names of the modules to import at BEG.
+These are the standard modules, the modules nested in this file and the
+other .tla files of the directory, without the module around BEG and the
+modules the EXTENDS node already lists (if EXTENDS is a node)."
+  (let* ((listed (and (treesit-node-p extends)
+                      (cl-loop for child in (treesit-node-children extends t)
+                               unless (eql (treesit-node-start child) beg)
+                               collect (treesit-node-text child t))))
+         (own (and buffer-file-name (file-name-base buffer-file-name)))
+         (dir (and buffer-file-name (file-name-directory buffer-file-name)))
+         candidates)
+    (cl-flet ((add (name kind)
+                (unless (or (member name listed) (equal name own)
+                            (assoc name candidates))
+                  (push (cons name kind) candidates))))
+      (dolist (module tla-ts-mode--standard-modules)
+        (add (car module) 'standard))
+      (let ((around (cl-loop for node = (treesit-node-at beg 'tlaplus)
+                             then (treesit-node-parent node)
+                             while node
+                             when (equal (treesit-node-type node) "module")
+                             collect (treesit-node-text
+                                      (treesit-node-child-by-field-name node "name") t))))
+        (pcase-dolist (`(,_ . ,name)
+                       (treesit-query-capture (treesit-buffer-root-node 'tlaplus)
+                                              '((module name: (identifier) @name))))
+          (let ((name (treesit-node-text name t)))
+            (unless (member name around) (add name 'module)))))
+      (when dir
+        (dolist (file (directory-files dir nil "\\`[^.].*\\.tla\\'" t))
+          (add (file-name-base file) 'module))))
+    (mapcar (pcase-lambda (`(,name . ,kind)) (propertize name 'tla-ts-mode-kind kind))
+            (nreverse candidates))))
+
 (defun tla-ts-mode--completion-annotation (candidate)
   "Return the kind, or the module it comes from, of CANDIDATE."
   (concat " " (or (get-text-property 0 'tla-ts-mode-module candidate)
@@ -1090,13 +1150,15 @@ the text properties `tla-ts-mode-kind' and, if imported, `tla-ts-mode-module'."
     ('theorem 'text)
     ('label 'reference)
     ('local 'variable)
+    ('standard 'module)
     (kind kind)))
 
 (defun tla-ts-mode-completion-at-point ()
   "Complete the TLA+ or PlusCal identifier at point.
 Candidates are the names in scope at point, the module's definitions,
 the definitions of the modules it imports (standard modules, and others
-from the same directory), and keywords.  Nothing is offered in strings
+from the same directory), and keywords.  In EXTENDS and after INSTANCE,
+they are the modules to import.  Nothing is offered in strings
 or comments, except inside PlusCal algorithms, or after a backslash."
   (let* ((beg (save-excursion (skip-chars-backward "[:alnum:]_") (point)))
          (end (save-excursion (skip-chars-forward "[:alnum:]_") (point)))
@@ -1116,7 +1178,9 @@ or comments, except inside PlusCal algorithms, or after a backslash."
                  action
                  (or candidates
                      (setq candidates
-                           (tla-ts-mode--completion-candidates node beg pcal)))
+                           (if-let* ((extends (tla-ts-mode--module-name-context node beg)))
+                               (tla-ts-mode--module-candidates extends beg)
+                             (tla-ts-mode--completion-candidates node beg pcal))))
                  string pred))
               :exclusive 'no
               :annotation-function #'tla-ts-mode--completion-annotation
