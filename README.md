@@ -3,6 +3,20 @@
 Tree-sitter major mode for [TLA+](https://lamport.azurewebsites.net/tla/tla.html) and PlusCal specifications in Emacs,
 with the TLA+ tools (SANY, the PlusCal translator and TLC) one key away.
 
+## Screenshots
+
+![Completing module names in EXTENDS](screenshots/tla-ts-mode_1.avif)
+*Completion of standard modules in `EXTENDS`.*
+
+![The TLA+ tools menu](screenshots/tla-ts-mode_2.avif)
+*The tools menu (`C-c C-c`) with TLC and PlusCal options.*
+
+![A TLC error trace](screenshots/tla-ts-mode_3.avif)
+*An invariant violation in the TLC trace viewer.*
+
+![Pretty print mode](screenshots/tla-ts-mode_4.avif)
+*Unicode pretty-print mode.*
+
 ## Features
 
 - **Syntax highlighting** via the
